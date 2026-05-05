@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#f0f4f8;font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:16px}
+#header{width:100%;max-width:680px;background:#003087;border-radius:12px;padding:14px 24px;display:flex;align-items:center;gap:16px;margin-bottom:16px}
+#logo-wrap{display:flex;align-items:center;gap:10px}
+.logo-kdb{font-size:26px;font-weight:700;color:#fff;letter-spacing:1px;line-height:1}
+.logo-life{font-size:13px;color:#7cb9ff;letter-spacing:2px;font-weight:400}
+.logo-bar{width:2px;height:36px;background:#7cb9ff;margin:0 4px}
+.logo-tagline{font-size:12px;color:#a8cfff;letter-spacing:.5px}
+#title-text{color:#fff;font-size:18px;font-weight:500;margin-left:auto}
+
+#main{width:100%;max-width:680px;display:flex;flex-direction:column;align-items:center;gap:16px}
+
+#wheel-container{position:relative;width:480px;height:480px}
+#canvas-wheel{display:block;border-radius:50%}
+#pointer{position:absolute;top:50%;right:-18px;transform:translateY(-50%);width:0;height:0;border-top:18px solid transparent;border-bottom:18px solid transparent;border-right:36px solid #e63946;filter:drop-shadow(0 2px 4px rgba(0,0,0,.4))}
+#center-circle{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:60px;height:60px;border-radius:50%;background:#003087;border:4px solid #fff;display:flex;align-items:center;justify-content:center;z-index:10}
+.center-star{color:#fff;font-size:22px;line-height:1}
+
+#spin-btn{padding:14px 60px;font-size:18px;font-weight:700;background:#003087;color:#fff;border:none;border-radius:50px;cursor:pointer;letter-spacing:1px;transition:background .2s,transform .1s;box-shadow:0 4px 12px rgba(0,48,135,.3)}
+#spin-btn:hover:not(:disabled){background:#0044bb}
+#spin-btn:active:not(:disabled){transform:scale(.97)}
+#spin-btn:disabled{background:#aaa;cursor:not-allowed;box-shadow:none}
+
+#status{font-size:15px;color:#555;min-height:22px;text-align:center}
+
+#winner-overlay{display:none;position:absolute;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.7);border-radius:50%;z-index:20;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+#winner-overlay.show{display:flex}
+#winner-name{font-size:28px;font-weight:700;color:#ffd700;animation:pop .4s ease;line-height:1.2;padding:0 12px;word-break:break-all}
+#winner-sub{font-size:14px;color:#fff;margin-top:6px}
+
+@keyframes pop{0%{transform:scale(.3);opacity:0}60%{transform:scale(1.15)}100%{transform:scale(1);opacity:1}}
+@keyframes confetti-fall{0%{transform:translateY(-10px) rotate(0deg);opacity:1}100%{transform:translateY(480px) rotate(720deg);opacity:0}}
+
+#confetti-wrap{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;overflow:hidden;border-radius:50%;z-index:19}
+.cf{position:absolute;width:8px;height:8px;border-radius:1px;animation:confetti-fall linear forwards}
+
+#names-edit{width:100%;max-width:680px;background:#fff;border-radius:12px;padding:16px;border:0.5px solid #ddd}
+#names-edit h3{font-size:14px;color:#333;font-weight:500;margin-bottom:10px}
+#names-area{width:100%;height:120px;border:0.5px solid #ccc;border-radius:8px;padding:10px;font-size:13px;resize:vertical;font-family:inherit;line-height:1.6}
+#names-edit .hint{font-size:12px;color:#888;margin-top:6px}
+#apply-btn{margin-top:8px;padding:8px 20px;background:#003087;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:13px}
+</style>
+</head>
+<body>
+
+<div id="header">
+  <div id="logo-wrap">
+    <div>
+      <div class="logo-kdb">KDB</div>
+      <div class="logo-life">LIFE INSURANCE</div>
+    </div>
+    <div class="logo-bar"></div>
+    <div class="logo-tagline">KDB생명보험</div>
+  </div>
+  <div id="title-text">행운의 원판 추첨</div>
+</div>
+
+<div id="main">
+  <div id="wheel-container">
+    <canvas id="canvas-wheel" width="480" height="480"></canvas>
+    <div id="pointer"></div>
+    <div id="center-circle"><span class="center-star">★</span></div>
+    <div id="confetti-wrap"></div>
+    <div id="winner-overlay">
+      <div style="font-size:13px;color:#ffd700;margin-bottom:6px;letter-spacing:1px">🎉 당첨 🎉</div>
+      <div id="winner-name"></div>
+      <div id="winner-sub">축하합니다!</div>
+    </div>
+  </div>
+
+  <button id="spin-btn" onclick="startSpin()">▶ 돌리기</button>
+  <div id="status">버튼을 눌러 추첨을 시작하세요</div>
+
+  <div id="names-edit">
+    <h3>참가자 명단 (한 줄에 한 명)</h3>
+    <textarea id="names-area"></textarea>
+    <div class="hint">이름을 수정한 후 적용 버튼을 누르세요</div>
+    <button id="apply-btn" onclick="applyNames()">명단 적용</button>
+  </div>
+</div>
+
+<script>
+const DEFAULT_NAMES=[
+  '김민준','이서연','박지호','최수아','정우진',
+  '강예린','조현우','윤지수','임서준','한가은',
+  '오민서','서동현','신유나','권태양','류하은',
+  '송민재','전지원','백승호','남채원','문준혁',
+  '양소희','진우현','노아름','엄태인','구혜진'
+];
+
+let names=[...DEFAULT_NAMES];
+const COLORS=['#003087','#e63946','#2a9d8f','#e9c46a','#f4a261','#264653','#6a4c93','#1982c4','#8ac926','#ff595e','#6a994e','#bc4749','#0077b6','#f77f00','#4cc9f0'];
+
+const canvas=document.getElementById('canvas-wheel');
+const ctx=canvas.getContext('2d');
+const cx=240,cy=240,R=232;
+let angle=0,spinning=false,raf=null;
+
+document.getElementById('names-area').value=DEFAULT_NAMES.join('\n');
+
+function applyNames(){
+  const raw=document.getElementById('names-area').value.trim().split('\n').map(s=>s.trim()).filter(Boolean);
+  if(raw.length<2){alert('최소 2명 이상 입력해주세요.');return;}
+  names=raw;
+  angle=0;
+  document.getElementById('winner-overlay').classList.remove('show');
+  document.getElementById('confetti-wrap').innerHTML='';
+  document.getElementById('status').textContent='명단이 적용되었습니다. 돌리기를 눌러주세요!';
+  drawWheel();
+}
+
+function drawWheel(){
+  const n=names.length;
+  const slice=(2*Math.PI)/n;
+  ctx.clearRect(0,0,480,480);
+  for(let i=0;i<n;i++){
+    const start=angle+i*slice;
+    const end=start+slice;
+    ctx.beginPath();
+    ctx.moveTo(cx,cy);
+    ctx.arc(cx,cy,R,start,end);
+    ctx.closePath();
+    ctx.fillStyle=COLORS[i%COLORS.length];
+    ctx.fill();
+    ctx.strokeStyle='#fff';
+    ctx.lineWidth=2;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.translate(cx,cy);
+    ctx.rotate(start+slice/2);
+    ctx.textAlign='right';
+    ctx.fillStyle='#fff';
+    const fs=n>18?11:13;
+    ctx.font=`500 ${fs}px 'Malgun Gothic','Apple SD Gothic Neo',sans-serif`;
+    ctx.shadowColor='rgba(0,0,0,.5)';
+    ctx.shadowBlur=3;
+    const maxLen=R-30;
+    ctx.fillText(names[i],maxLen,fs/3);
+    ctx.restore();
+  }
+  ctx.beginPath();
+  ctx.arc(cx,cy,R,0,2*Math.PI);
+  ctx.strokeStyle='#fff';
+  ctx.lineWidth=4;
+  ctx.stroke();
+}
+
+function getWinner(a){
+  const n=names.length;
+  const slice=2*Math.PI/n;
+  let normalized=((-a)%(2*Math.PI)+2*Math.PI)%(2*Math.PI);
+  return Math.floor(normalized/slice)%n;
+}
+
+function startSpin(){
+  if(spinning)return;
+  document.getElementById('winner-overlay').classList.remove('show');
+  document.getElementById('confetti-wrap').innerHTML='';
+  spinning=true;
+  document.getElementById('spin-btn').disabled=true;
+  document.getElementById('status').textContent='돌아가고 있습니다...';
+
+  const totalRot=(5+Math.random()*3)*2*Math.PI;
+  const dur=5000+Math.random()*500;
+  const start=performance.now();
+  const startAngle=angle;
+
+  function ease(t){return t<.5?4*t*t*t:(t-1)*(2*t-2)*(2*t-2)+1}
+
+  function frame(now){
+    const elapsed=Math.min(now-start,dur);
+    const t=elapsed/dur;
+    angle=startAngle+totalRot*ease(t);
+    drawWheel();
+    if(elapsed<dur){raf=requestAnimationFrame(frame);}
+    else{
+      spinning=false;
+      document.getElementById('spin-btn').disabled=false;
+      const idx=getWinner(angle);
+      showWinner(names[idx]);
+    }
+  }
+  raf=requestAnimationFrame(frame);
+}
+
+function showWinner(name){
+  document.getElementById('winner-name').textContent=name;
+  document.getElementById('winner-overlay').classList.add('show');
+  document.getElementById('status').textContent='추첨이 완료되었습니다!';
+  launchConfetti();
+  playFanfare();
+}
+
+function launchConfetti(){
+  const wrap=document.getElementById('confetti-wrap');
+  wrap.innerHTML='';
+  const cols=['#ffd700','#ff595e','#fff','#4cc9f0','#8ac926','#f4a261','#c77dff'];
+  for(let i=0;i<60;i++){
+    const d=document.createElement('div');
+    d.className='cf';
+    const x=Math.random()*480;
+    const delay=Math.random()*1.5;
+    const dur=2+Math.random()*2;
+    d.style.cssText=`left:${x}px;top:0;background:${cols[i%cols.length]};animation-duration:${dur}s;animation-delay:${delay}s;width:${6+Math.random()*6}px;height:${6+Math.random()*6}px;border-radius:${Math.random()>0.5?'50%':'2px'}`;
+    wrap.appendChild(d);
+  }
+  setTimeout(()=>{wrap.innerHTML='';},5000);
+}
+
+function playFanfare(){
+  try{
+    const ac=new(window.AudioContext||window.webkitAudioContext)();
+    const notes=[523,659,784,1047,784,1047,1319];
+    const times=[0,.12,.24,.36,.54,.66,.78];
+    notes.forEach((freq,i)=>{
+      const o=ac.createOscillator();
+      const g=ac.createGain();
+      o.connect(g);g.connect(ac.destination);
+      o.type='triangle';
+      o.frequency.value=freq;
+      g.gain.setValueAtTime(0,ac.currentTime+times[i]);
+      g.gain.linearRampToValueAtTime(.18,ac.currentTime+times[i]+.04);
+      g.gain.linearRampToValueAtTime(0,ac.currentTime+times[i]+.22);
+      o.start(ac.currentTime+times[i]);
+      o.stop(ac.currentTime+times[i]+.25);
+    });
+    const o2=ac.createOscillator();
+    const g2=ac.createGain();
+    o2.connect(g2);g2.connect(ac.destination);
+    o2.type='triangle';
+    o2.frequency.value=1047;
+    g2.gain.setValueAtTime(0,ac.currentTime+.9);
+    g2.gain.linearRampToValueAtTime(.22,ac.currentTime+.95);
+    g2.gain.linearRampToValueAtTime(0,ac.currentTime+1.4);
+    o2.start(ac.currentTime+.9);
+    o2.stop(ac.currentTime+1.5);
+  }catch(e){}
+}
+
+drawWheel();
+</script>
+</body>
+</html>
